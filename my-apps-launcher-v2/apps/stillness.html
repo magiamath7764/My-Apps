@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Stillness - 無心の休憩アプリ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        /* 全体の誤スクロールやテキスト選択を防止し、没入感を高める設定 */
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b0f17;
+            color: #e2e8f0;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: none;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        /* UIの自動減光アニメーション */
+        .ui-layer {
+            transition: opacity 0.8s ease;
+        }
+        .ui-dimmed {
+            opacity: 0.22;
+        }
+        .ui-dimmed:hover,
+        .ui-dimmed:active {
+            opacity: 1;
+        }
+
+        /* ボタンのガラスモーフィズム質感 */
+        .glass-btn {
+            background: rgba(255, 255, 255, 0.06);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+        .glass-btn:active {
+            transform: scale(0.92);
+        }
+        .glass-btn.active {
+            background: rgba(125, 211, 252, 0.18);
+            border-color: rgba(125, 211, 252, 0.45);
+            color: #e0f2fe;
+            box-shadow: 0 0 18px rgba(56, 189, 248, 0.25);
+        }
+
+        /* トースト通知用 */
+        #toast {
+            transition: opacity 0.4s ease, transform 0.4s ease;
+        }
+    </style>
+</head>
+<body class="relative w-full h-full">
+
+    <!-- メイン描画キャンバス -->
+    <canvas id="scene"></canvas>
+
+    <!-- 上部ステータス＆トグルUI -->
+    <div id="top-ui" class="ui-layer fixed top-0 left-0 right-0 p-4 sm:p-6 flex items-center justify-between pointer-events-none z-20">
+        <!-- 左上：さりげないモード表示 -->
+        <div class="pointer-events-auto flex flex-col">
+            <span id="mode-label" class="text-xs tracking-widest uppercase text-slate-400/80 font-light">SPINNER</span>
+            <span id="mode-hint" class="text-[11px] text-slate-500/80 mt-0.5 font-light">真ん中を長押しで加速 / 弾いて回す</span>
+        </div>
+
+        <!-- 右上：傾きセンサー＆音声トグル -->
+        <div class="pointer-events-auto flex items-center gap-2.5">
+            <!-- 傾き連動（ジャイロ）ボタン -->
+            <button id="btn-tilt" type="button" aria-label="傾き連動切替"
+                class="glass-btn w-11 h-11 rounded-full flex items-center justify-center text-slate-300"
+                title="スマホの傾き連動">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                    <rect x="7" y="3" width="10" height="18" rx="2.5" transform="rotate(-12 12 12)"></rect>
+                    <path stroke-linecap="round" d="M4 12a8 8 0 0 1 1.5-4.7M20 12a8 8 0 0 1-1.5 4.7" opacity="0.7"></path>
+                </svg>
+            </button>
+
+            <!-- サウンド切替ボタン（デフォルト消音） -->
+            <button id="btn-sound" type="button" aria-label="音声切替"
+                class="glass-btn w-11 h-11 rounded-full flex items-center justify-center text-slate-300"
+                title="環境音・効果音（初期オフ）">
+                <!-- ミュートアイコン -->
+                <svg id="icon-sound-off" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H3v6h3l5 4V5z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M22 9l-6 6M16 9l6 6"></path>
+                </svg>
+                <!-- オンアイコン -->
+                <svg id="icon-sound-on" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H3v6h3l5 4V5z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- さりげない通知トースト（alert不使用） -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full text-xs text-sky-100 bg-slate-900/80 border border-sky-400/20 backdrop-blur-md pointer-events-none opacity-0 translate-y-1 z-30 whitespace-nowrap">
+        通知メッセージ
+    </div>
+
+    <!-- 下部モード切替バー -->
+    <div id="bottom-ui" class="ui-layer fixed bottom-6 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
+        <div class="flex items-center gap-2 p-2 rounded-full bg-slate-950/60 backdrop-blur-xl border border-white/10 shadow-2xl">
+            <!-- 1. 光の回転（ハンドスピナー） -->
+            <button data-mode="spinner" type="button" aria-label="光の回転"
+                class="mode-btn glass-btn active w-12 h-12 rounded-full flex items-center justify-center text-slate-300"
+                title="光の回転">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="2.3"></circle>
+                    <circle cx="12" cy="5.5" r="2.2"></circle>
+                    <circle cx="6.4" cy="15.3" r="2.2"></circle>
+                    <circle cx="17.6" cy="15.3" r="2.2"></circle>
+                    <path stroke-linecap="round" d="M12 7.7v2M8.3 14.2l1.7-1M15.7 14.2l-1.7-1"></path>
+                </svg>
+            </button>
+
+            <!-- 2. 水紋 -->
+            <button data-mode="ripple" type="button" aria-label="水紋"
+                class="mode-btn glass-btn w-12 h-12 rounded-full flex items-center justify-center text-slate-300"
+                title="水紋">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="2.5"></circle>
+                    <circle cx="12" cy="12" r="6" opacity="0.7"></circle>
+                    <circle cx="12" cy="12" r="9.5" opacity="0.4"></circle>
+                </svg>
+            </button>
+
+            <!-- 3. 呼吸のゆらぎ -->
+            <button data-mode="breath" type="button" aria-label="呼吸のゆらぎ"
+                class="mode-btn glass-btn w-12 h-12 rounded-full flex items-center justify-center text-slate-300"
+                title="呼吸のゆらぎ">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5c4.14 0 7.5 3.36 7.5 7.5s-3.36 7.5-7.5 7.5S4.5 16.14 4.5 12 7.86 4.5 12 4.5z"></path>
+                    <circle cx="12" cy="12" r="3.5" fill="currentColor" opacity="0.25"></circle>
+                </svg>
+            </button>
+
+            <!-- 4. 溶ける砂紋 -->
+            <button data-mode="sand" type="button" aria-label="溶ける砂紋"
+                class="mode-btn glass-btn w-12 h-12 rounded-full flex items-center justify-center text-slate-300"
+                title="溶ける砂紋">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" d="M3 8c3-2 6 2 9 0s6 2 9 0"></path>
+                    <path stroke-linecap="round" d="M3 12.5c3-2 6 2 9 0s6 2 9 0" opacity="0.75"></path>
+                    <path stroke-linecap="round" d="M3 17c3-2 6 2 9 0s6 2 9 0" opacity="0.5"></path>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // =========================================================================
+            // キャンバス・状態管理
+            // =========================================================================
+            const canvas = document.getElementById('scene');
+            const ctx = canvas.getContext('2d', { alpha: false });
+
+            const state = {
+                width: window.innerWidth,
+                height: window.innerHeight,
+                dpr: Math.min(window.devicePixelRatio || 1, 2),
+                mode: 'spinner', // 初期モードは中毒性の高い「光の回転」
+                soundEnabled: false,
+                tiltEnabled: false,
+                // 傾き値 (-1.0 〜 1.0)
+                tiltX: 0,
+                tiltY: 0,
+                targetTiltX: 0,
+                targetTiltY: 0,
+                hasDeviceOrientation: false,
+                // ポインター状態
+                pointer: {
+                    down: false,
+                    x: 0,
+                    y: 0,
+                    prevX: 0,
+                    prevY: 0,
+                    startTime: 0
+                },
+                lastTime: performance.now(),
+                elapsed: 0
+            };
+
+            const modeMeta = {
+                spinner: {
+                    label: 'SPINNER',
+                    hint: '真ん中を長押しで加速 / 外側を弾いて回す'
+                },
+                ripple: {
+                    label: 'WATER RIPPLE',
+                    hint: 'そっと触れる / 長押しで湧き水'
+                },
+                breath: {
+                    label: 'BREATH',
+                    hint: '光に合わせてゆっくり呼吸 / 触れると粒が集まる'
+                },
+                sand: {
+                    label: 'MELTING SAND',
+                    hint: '指で砂紋を描く / 数秒で自然に平らに戻る'
+                }
+            };
+
+            // =========================================================================
+            // UI要素・トースト・自動減光
+            // =========================================================================
+            const topUI = document.getElementById('top-ui');
+            const bottomUI = document.getElementById('bottom-ui');
+            const modeLabel = document.getElementById('mode-label');
+            const modeHint = document.getElementById('mode-hint');
+            const btnTilt = document.getElementById('btn-tilt');
+            const btnSound = document.getElementById('btn-sound');
+            const iconSoundOff = document.getElementById('icon-sound-off');
+            const iconSoundOn = document.getElementById('icon-sound-on');
+            const modeBtns = document.querySelectorAll('.mode-btn');
+            const toastEl = document.getElementById('toast');
+
+            let uiTimer = null;
+            let toastTimer = null;
+
+            function wakeUI() {
+                topUI.classList.remove('ui-dimmed');
+                bottomUI.classList.remove('ui-dimmed');
+                if (uiTimer) clearTimeout(uiTimer);
+                uiTimer = setTimeout(() => {
+                    topUI.classList.add('ui-dimmed');
+                    bottomUI.classList.add('ui-dimmed');
+                }, 4000);
+            }
+
+            function showToast(message) {
+                toastEl.textContent = message;
+                toastEl.style.opacity = '1';
+                toastEl.style.transform = 'translate(-50%, 0)';
+                if (toastTimer) clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    toastEl.style.opacity = '0';
+                    toastEl.style.transform = 'translate(-50%, 4px)';
+                }, 2200);
+            }
+
+            // 微かなハプティクス（対応Android等でのみ静かに動作）
+            let lastVibeTime = 0;
+            function gentleVibrate(ms, cooldown = 45) {
+                const now = performance.now();
+                if (now - lastVibeTime < cooldown) return;
+                lastVibeTime = now;
+                try {
+                    if (navigator.vibrate) {
+                        navigator.vibrate(ms);
+                    }
+                } catch (e) {
+                    // 非対応端末は無視
+                }
+            }
+
+            // =========================================================================
+            // サウンドエンジン（Web Audio API・デフォルト完全ミュート）
+            // =========================================================================
+            const sound = {
+                ctx: null,
+                spinOsc: null,
+                spinGain: null,
+                pentatonic: [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25],
+
+                init() {
+                    if (this.ctx) {
+                        if (this.ctx.state === 'suspended') this.ctx.resume();
+                        return;
+                    }
+                    try {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        this.ctx = new AudioCtx();
+
+                        // スピナー用の優しい倍音ハミング
+                        this.spinOsc = this.ctx.createOscillator();
+                        this.spinGain = this.ctx.createGain();
+                        this.spinOsc.type = 'sine';
+                        this.spinOsc.frequency.value = 110;
+                        this.spinGain.gain.value = 0.0;
+
+                        const filter = this.ctx.createBiquadFilter();
+                        filter.type = 'lowpass';
+                        filter.frequency.value = 420;
+
+                        this.spinOsc.connect(filter);
+                        filter.connect(this.spinGain);
+                        this.spinGain.connect(this.ctx.destination);
+                        this.spinOsc.start();
+                    } catch (e) {
+                        // AudioContext初期化失敗時は無音のまま継続
+                    }
+                },
+
+                playDrop(intensity = 0.5) {
+                    if (!state.soundEnabled || !this.ctx) return;
+                    try {
+                        const now = this.ctx.currentTime;
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        const freq = this.pentatonic[Math.floor(Math.random() * this.pentatonic.length)];
+
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, now);
+                        osc.frequency.exponentialRampToValueAtTime(freq * 1.15, now + 0.14);
+
+                        const peak = Math.min(0.08, 0.025 + intensity * 0.05);
+                        gain.gain.setValueAtTime(0.0001, now);
+                        gain.gain.linearRampToValueAtTime(peak, now + 0.02);
+                        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.1);
+
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + 1.15);
+                    } catch (e) {}
+                },
+
+                updateSpinHum(speedRatio) {
+                    if (!this.ctx || !this.spinGain || !this.spinOsc) return;
+                    const now = this.ctx.currentTime;
+                    if (!state.soundEnabled || state.mode !== 'spinner') {
+                        this.spinGain.gain.setTargetAtTime(0.0, now, 0.08);
+                        return;
+                    }
+                    const clamped = Math.min(1, Math.max(0, speedRatio));
+                    const targetFreq = 95 + clamped * 185;
+                    const targetVol = clamped > 0.03 ? clamped * 0.045 : 0;
+                    this.spinOsc.frequency.setTargetAtTime(targetFreq, now, 0.06);
+                    this.spinGain.gain.setTargetAtTime(targetVol, now, 0.08);
+                }
+            };
+
+            // =========================================================================
+            // 傾き（ジャイロセンサー＆PCマウス疑似傾き）
+            // =========================================================================
+            function handleOrientation(event) {
+                if (event.gamma === null || event.beta === null) return;
+                state.hasDeviceOrientation = true;
+                // 左右の傾き(gamma: -90〜90), 前後の傾き(beta: 45度前後を基準に調整)
+                const gx = Math.max(-40, Math.min(40, event.gamma)) / 40;
+                const gy = Math.max(-40, Math.min(40, event.beta - 42)) / 40;
+                state.targetTiltX = gx;
+                state.targetTiltY = gy;
+            }
+
+            async function toggleTilt() {
+                wakeUI();
+                if (state.tiltEnabled) {
+                    state.tiltEnabled = false;
+                    state.targetTiltX = 0;
+                    state.targetTiltY = 0;
+                    window.removeEventListener('deviceorientation', handleOrientation);
+                    btnTilt.classList.remove('active');
+                    showToast('傾き連動：OFF');
+                    return;
+                }
+
+                // iOS 13+ のセンサー許可リクエスト
+                try {
+                    if (typeof DeviceOrientationEvent !== 'undefined' &&
+                        typeof DeviceOrientationEvent.requestPermission === 'function') {
+                        const res = await DeviceOrientationEvent.requestPermission();
+                        if (res !== 'granted') {
+                            showToast('傾きセンサーの許可がオフになっています');
+                            return;
+                        }
+                    }
+                } catch (e) {
+                    // ブラウザ制限時はフォールバックで続行
+                }
+
+                state.tiltEnabled = true;
+                window.addEventListener('deviceorientation', handleOrientation);
+                btnTilt.classList.add('active');
+                showToast('傾き連動：ON（スマホを傾けてみてください）');
+            }
+
+            // PC等でジャイロがない場合は、傾きON中にマウス移動で疑似的に傾きを再現
+            window.addEventListener('mousemove', (e) => {
+                if (!state.tiltEnabled || state.hasDeviceOrientation) return;
+                state.targetTiltX = ((e.clientX / Math.max(1, state.width)) - 0.5) * 1.6;
+                state.targetTiltY = ((e.clientY / Math.max(1, state.height)) - 0.5) * 1.6;
+            });
+
+            // =========================================================================
+            // モード1：光の回転（ハンドスピナー）
+            // =========================================================================
+            const spinnerMode = {
+                angle: 0,
+                velocity: 0.14,
+                maxVel: 0.92,
+                holdingCenter: false,
+                draggingOuter: false,
+                lastPointerAngle: 0,
+                holdCharge: 0,
+                tickAccum: 0,
+                particles: [],
+                trailAngles: [],
+
+                init() {
+                    this.particles = [];
+                    this.trailAngles = [];
+                    if (Math.abs(this.velocity) < 0.08) {
+                        this.velocity = 0.16;
+                    }
+                },
+
+                getCenter() {
+                    // 傾きに合わせて中心もほんの少しだけ立体的にズレる
+                    return {
+                        x: state.width * 0.5 + state.tiltX * 18,
+                        y: state.height * 0.5 + state.tiltY * 18
+                    };
+                },
+
+                getRadius() {
+                    return Math.min(state.width, state.height) * 0.27;
+                },
+
+                onDown(x, y) {
+                    const c = this.getCenter();
+                    const dx = x - c.x;
+                    const dy = y - c.y;
+                    const dist = Math.hypot(dx, dy);
+                    const centerRadius = Math.max(46, this.getRadius() * 0.36);
+
+                    if (dist <= centerRadius) {
+                        // 真ん中を長押し：加速＆回転キープモード
+                        this.holdingCenter = true;
+                        this.draggingOuter = false;
+                        gentleVibrate(12, 30);
+                        // 静止に近ければ初期回転を付与
+                        if (Math.abs(this.velocity) < 0.05) {
+                            this.velocity = 0.12;
+                        }
+                    } else {
+                        // 外側を触って弾くモード
+                        this.draggingOuter = true;
+                        this.holdingCenter = false;
+                        this.lastPointerAngle = Math.atan2(dy, dx);
+                    }
+                },
+
+                onMove(x, y) {
+                    const c = this.getCenter();
+                    const dx = x - c.x;
+                    const dy = y - c.y;
+
+                    if (this.draggingOuter) {
+                        const currentAngle = Math.atan2(dy, dx);
+                        let delta = currentAngle - this.lastPointerAngle;
+                        // -PI〜PIに正規化
+                        if (delta > Math.PI) delta -= Math.PI * 2;
+                        if (delta < -Math.PI) delta += Math.PI * 2;
+
+                        this.velocity = this.velocity * 0.55 + delta * 1.35;
+                        this.velocity = Math.max(-this.maxVel, Math.min(this.maxVel, this.velocity));
+                        this.lastPointerAngle = currentAngle;
+                    }
+                },
+
+                onUp() {
+                    this.holdingCenter = false;
+                    this.draggingOuter = false;
+                },
+
+                spawnParticle(x, y, vx, vy, hue, size) {
+                    if (this.particles.length > 160) return;
+                    this.particles.push({
+                        x, y, vx, vy,
+                        life: 1.0,
+                        decay: 0.012 + Math.random() * 0.015,
+                        hue,
+                        size
+                    });
+                },
+
+                update(dt) {
+                    const c = this.getCenter();
+                    const r = this.getRadius();
+                    const speed = Math.abs(this.velocity);
+                    const dir = this.velocity >= 0 ? 1 : -1;
+
+                    if (this.holdingCenter) {
+                        // 中央長押しでベアリングが唸るようにぐんぐん加速・キープ
+                        this.holdCharge = Math.min(1, this.holdCharge + dt * 2.2);
+                        const accel = (0.015 + (1 - speed / this.maxVel) * 0.012) * (dt * 60);
+                        this.velocity += dir * accel;
+                        if (Math.abs(this.velocity) > this.maxVel) {
+                            this.velocity = dir * this.maxVel;
+                        }
+                        // 加速中の微振動
+                        if (speed > 0.25) {
+                            gentleVibrate(6, Math.max(35, 110 - speed * 85));
+                        }
+                    } else {
+                        this.holdCharge = Math.max(0, this.holdCharge - dt * 3.0);
+                        // 傾きによるわずかなトルク変化
+                        if (state.tiltEnabled && !this.draggingOuter) {
+                            const tiltForce = (state.tiltX * Math.cos(this.angle) + state.tiltY * Math.sin(this.angle)) * 0.0009;
+                            this.velocity += tiltForce * (dt * 60);
+                        }
+                        // 心地よい低摩擦ベアリング減衰
+                        const friction = Math.pow(0.9945, dt * 60);
+                        this.velocity *= friction;
+                        if (Math.abs(this.velocity) < 0.0005) this.velocity = 0;
+                    }
+
+                    // 角度更新
+                    const step = this.velocity * (dt * 60);
+                    this.angle += step;
+
+                    // クリック感のある微振動（中速域）
+                    this.tickAccum += Math.abs(step);
+                    if (this.tickAccum > (Math.PI * 2) / 3) {
+                        this.tickAccum = 0;
+                        if (speed > 0.08 && speed < 0.45 && this.holdingCenter) {
+                            gentleVibrate(5, 50);
+                        }
+                    }
+
+                    // 残像用の履歴を記録
+                    this.trailAngles.unshift(this.angle);
+                    const maxTrails = Math.min(18, Math.floor(4 + speed * 20));
+                    if (this.trailAngles.length > maxTrails) {
+                        this.trailAngles.length = maxTrails;
+                    }
+
+                    // 3D傾き投影係数
+                    const scaleX = 1 - Math.abs(state.tiltX) * 0.28;
+                    const scaleY = 1 - Math.abs(state.tiltY) * 0.28;
+
+                    // 高速回転時や傾き時に光の粒を放出
+                    const speedRatio = Math.min(1, speed / this.maxVel);
+                    sound.updateSpinHum(speedRatio);
+
+                    if (speedRatio > 0.22 && Math.random() < speedRatio * 0.9) {
+                        const armIdx = Math.floor(Math.random() * 3);
+                        const a = this.angle + (armIdx * Math.PI * 2) / 3;
+                        const px = c.x + Math.cos(a) * r * scaleX;
+                        const py = c.y + Math.sin(a) * r * scaleY;
+                        // 接線方向へ飛び散る
+                        const tangent = a + (dir * Math.PI) / 2;
+                        const eject = 1.2 + speedRatio * 3.8;
+                        const hue = 190 + speedRatio * 95 + armIdx * 18;
+                        this.spawnParticle(
+                            px, py,
+                            Math.cos(tangent) * eject + state.tiltX * 2.2,
+                            Math.sin(tangent) * eject + state.tiltY * 2.2,
+                            hue,
+                            1.8 + Math.random() * 2.4
+                        );
+                    }
+
+                    // 粒子の物理更新（スマホの傾きで重力落下）
+                    for (let i = this.particles.length - 1; i >= 0; i--) {
+                        const p = this.particles[i];
+                        p.vx += state.tiltX * 0.22 * (dt * 60);
+                        p.vy += state.tiltY * 0.22 * (dt * 60);
+                        p.vx *= 0.97;
+                        p.vy *= 0.97;
+                        p.x += p.vx * (dt * 60);
+                        p.y += p.vy * (dt * 60);
+                        p.life -= p.decay * (dt * 60);
+                        if (p.life <= 0) {
+                            this.particles.splice(i, 1);
+                        }
+                    }
+                },
+
+                draw() {
+                    const c = this.getCenter();
+                    const r = this.getRadius();
+                    const speedRatio = Math.min(1, Math.abs(this.velocity) / this.maxVel);
+
+                    // 背景の深いグラデーション（高速時はほのかにオーロラ色へ）
+                    const bgGrad = ctx.createRadialGradient(c.x, c.y, r * 0.1, c.x, c.y, Math.max(state.width, state.height) * 0.8);
+                    const hueShift = 205 + speedRatio * 55;
+                    bgGrad.addColorStop(0, `hsla(${hueShift}, 45%, ${12 + speedRatio * 7}%, 1)`);
+                    bgGrad.addColorStop(1, '#070a10');
+                    ctx.fillStyle = bgGrad;
+                    ctx.fillRect(0, 0, state.width, state.height);
+
+                    // 粒子を描画
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    for (let i = 0; i < this.particles.length; i++) {
+                        const p = this.particles[i];
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+                        ctx.fillStyle = `hsla(${p.hue}, 90%, 72%, ${p.life * 0.75})`;
+                        ctx.fill();
+                    }
+                    ctx.restore();
+
+                    // スピナー本体を傾きに応じて立体的に変形して描画
+                    ctx.save();
+                    ctx.translate(c.x, c.y);
+
+                    // 傾きに応じた遠近感スケール＆微小スキュー
+                    const scaleX = 1 - Math.abs(state.tiltX) * 0.28;
+                    const scaleY = 1 - Math.abs(state.tiltY) * 0.28;
+                    ctx.scale(scaleX, scaleY);
+
+                    // 高速域の幾何学共鳴リング（中毒性のあるビジュアル）
+                    if (speedRatio > 0.35) {
+                        const resonanceAlpha = (speedRatio - 0.35) / 0.65;
+                        ctx.save();
+                        ctx.globalCompositeOperation = 'lighter';
+                        ctx.beginPath();
+                        ctx.arc(0, 0, r * (1.02 + Math.sin(state.elapsed * 14) * 0.02), 0, Math.PI * 2);
+                        ctx.strokeStyle = `hsla(${200 + speedRatio * 80}, 95%, 70%, ${resonanceAlpha * 0.35})`;
+                        ctx.lineWidth = 2 + resonanceAlpha * 4;
+                        ctx.stroke();
+
+                        // 内側のストロボ風幾何学パターン
+                        const petals = 6;
+                        ctx.beginPath();
+                        for (let i = 0; i <= 72; i++) {
+                            const t = (i / 72) * Math.PI * 2;
+                            const rr = r * (0.68 + 0.26 * Math.cos(petals * t - this.angle * 0.5));
+                            const px = Math.cos(t) * rr;
+                            const py = Math.sin(t) * rr;
+                            if (i === 0) ctx.moveTo(px, py);
+                            else ctx.lineTo(px, py);
+                        }
+                        ctx.strokeStyle = `hsla(${240 + speedRatio * 60}, 90%, 75%, ${resonanceAlpha * 0.25})`;
+                        ctx.lineWidth = 1.5;
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+
+                    // 3枚羽根の残像トレイル
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    for (let t = this.trailAngles.length - 1; t >= 0; t--) {
+                        const aBase = this.trailAngles[t];
+                        const ratio = 1 - t / Math.max(1, this.trailAngles.length);
+                        const alpha = ratio * (0.14 + speedRatio * 0.22);
+
+                        for (let arm = 0; arm < 3; arm++) {
+                            const a = aBase + (arm * Math.PI * 2) / 3;
+                            const wx = Math.cos(a) * r;
+                            const wy = Math.sin(a) * r;
+                            const armHue = 195 + arm * 24 + speedRatio * 65;
+
+                            ctx.beginPath();
+                            ctx.arc(wx, wy, r * 0.24, 0, Math.PI * 2);
+                            ctx.fillStyle = `hsla(${armHue}, 85%, 65%, ${alpha})`;
+                            ctx.fill();
+                        }
+                    }
+                    ctx.restore();
+
+                    // スピナー本体のアームとウェイト
+                    for (let arm = 0; arm < 3; arm++) {
+                        const a = this.angle + (arm * Math.PI * 2) / 3;
+                        const wx = Math.cos(a) * r;
+                        const wy = Math.sin(a) * r;
+                        const armHue = 195 + arm * 24 + speedRatio * 65;
+
+                        // 中心から羽根への光のブリッジ
+                        const bridgeGrad = ctx.createLinearGradient(0, 0, wx, wy);
+                        bridgeGrad.addColorStop(0, `hsla(${armHue}, 70%, 75%, 0.55)`);
+                        bridgeGrad.addColorStop(1, `hsla(${armHue}, 90%, 65%, 0.9)`);
+                        ctx.beginPath();
+                        ctx.moveTo(0, 0);
+                        ctx.lineTo(wx, wy);
+                        ctx.strokeStyle = bridgeGrad;
+                        ctx.lineWidth = r * 0.14;
+                        ctx.lineCap = 'round';
+                        ctx.stroke();
+
+                        // 外側ウェイトリング
+                        ctx.beginPath();
+                        ctx.arc(wx, wy, r * 0.26, 0, Math.PI * 2);
+                        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+                        ctx.fill();
+                        ctx.lineWidth = 3;
+                        ctx.strokeStyle = `hsla(${armHue}, 95%, 72%, 0.95)`;
+                        ctx.stroke();
+
+                        // 内側の光点
+                        ctx.beginPath();
+                        ctx.arc(wx, wy, r * 0.11, 0, Math.PI * 2);
+                        ctx.fillStyle = `hsla(${armHue}, 100%, 82%, 0.9)`;
+                        ctx.fill();
+                    }
+
+                    // 中央ベアリングボタン（長押しで少し引き締まって強く光る）
+                    const centerR = r * (0.29 - this.holdCharge * 0.035);
+                    const glowR = centerR * (1.5 + this.holdCharge * 0.8 + speedRatio * 0.4);
+
+                    const centerGlow = ctx.createRadialGradient(0, 0, centerR * 0.2, 0, 0, glowR);
+                    centerGlow.addColorStop(0, `hsla(${195 + speedRatio * 75}, 95%, 78%, ${0.35 + this.holdCharge * 0.45})`);
+                    centerGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+                    ctx.beginPath();
+                    ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+                    ctx.fillStyle = centerGlow;
+                    ctx.fill();
+
+                    // ベアリング外枠
+                    ctx.beginPath();
+                    ctx.arc(0, 0, centerR, 0, Math.PI * 2);
+                    ctx.fillStyle = this.holdingCenter ? '#16253b' : '#0f172a';
+                    ctx.fill();
+                    ctx.lineWidth = 2.5 + this.holdCharge * 2;
+                    ctx.strokeStyle = this.holdingCenter
+                        ? `hsla(${195 + speedRatio * 75}, 100%, 80%, 1)`
+                        : 'rgba(148, 163, 184, 0.6)';
+                    ctx.stroke();
+
+                    // 中央の微細なチャージリング
+                    if (this.holdCharge > 0.01) {
+                        ctx.beginPath();
+                        ctx.arc(0, 0, centerR * 0.62, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * speedRatio);
+                        ctx.strokeStyle = `hsla(${190 + speedRatio * 90}, 100%, 82%, 0.95)`;
+                        ctx.lineWidth = 2.5;
+                        ctx.lineCap = 'round';
+                        ctx.stroke();
+                    }
+
+                    ctx.restore();
+                }
+            };
+
+            // =========================================================================
+            // モード2：水紋（静かな雨粒＆長押し湧き水）
+            // =========================================================================
+            const rippleMode = {
+                ripples: [],
+                autoTimer: 0,
+                springTimer: 0,
+
+                init() {
+                    this.ripples = [];
+                    this.addRipple(state.width * 0.5, state.height * 0.5, 0.8);
+                },
+
+                addRipple(x, y, strength = 1.0) {
+                    if (this.ripples.length > 45) this.ripples.shift();
+                    this.ripples.push({
+                        x, y,
+                        radius: 4,
+                        maxRadius: (95 + Math.random() * 110) * strength,
+                        speed: (1.35 + Math.random() * 0.5) * strength,
+                        alpha: 0.68,
+                        hue: 192 + Math.random() * 24
+                    });
+                    sound.playDrop(strength * 0.6);
+                },
+
+                onDown(x, y) {
+                    this.addRipple(x, y, 1.1);
+                    this.springTimer = 0;
+                    gentleVibrate(8, 60);
+                },
+
+                onMove(x, y) {
+                    if (!state.pointer.down) return;
+                    const dist = Math.hypot(x - state.pointer.prevX, y - state.pointer.prevY);
+                    if (dist > 26) {
+                        this.addRipple(x, y, 0.65);
+                    }
+                },
+
+                onUp() {},
+
+                update(dt) {
+                    // 何もしなくても時折静かな雨粒が落ちる
+                    this.autoTimer += dt;
+                    if (this.autoTimer > 2.3) {
+                        this.autoTimer = 0;
+                        this.addRipple(
+                            state.width * (0.15 + Math.random() * 0.7),
+                            state.height * (0.15 + Math.random() * 0.7),
+                            0.75
+                        );
+                    }
+
+                    // 長押しで「湧き水」のように連続して波紋が生まれる
+                    if (state.pointer.down) {
+                        this.springTimer += dt;
+                        if (this.springTimer > 0.28) {
+                            this.springTimer = 0;
+                            this.addRipple(state.pointer.x, state.pointer.y, 0.85);
+                        }
+                    }
+
+                    for (let i = this.ripples.length - 1; i >= 0; i--) {
+                        const rp = this.ripples[i];
+                        rp.radius += rp.speed * (dt * 60);
+                        // 傾き連動で波紋がそっと流れる
+                        rp.x += state.tiltX * 1.4 * (dt * 60);
+                        rp.y += state.tiltY * 1.4 * (dt * 60);
+                        const progress = rp.radius / rp.maxRadius;
+                        rp.alpha = Math.max(0, (1 - progress) * 0.7);
+                        if (progress >= 1) {
+                            this.ripples.splice(i, 1);
+                        }
+                    }
+                },
+
+                draw() {
+                    const grad = ctx.createLinearGradient(0, 0, 0, state.height);
+                    grad.addColorStop(0, '#07111d');
+                    grad.addColorStop(1, '#0c1b2a');
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(0, 0, state.width, state.height);
+
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    for (let i = 0; i < this.ripples.length; i++) {
+                        const rp = this.ripples[i];
+                        ctx.beginPath();
+                        ctx.arc(rp.x, rp.y, rp.radius, 0, Math.PI * 2);
+                        ctx.strokeStyle = `hsla(${rp.hue}, 80%, 72%, ${rp.alpha})`;
+                        ctx.lineWidth = 1.8;
+                        ctx.stroke();
+
+                        // 二重波紋の表現
+                        if (rp.radius > 16) {
+                            ctx.beginPath();
+                            ctx.arc(rp.x, rp.y, rp.radius * 0.72, 0, Math.PI * 2);
+                            ctx.strokeStyle = `hsla(${rp.hue}, 75%, 68%, ${rp.alpha * 0.42})`;
+                            ctx.lineWidth = 1;
+                            ctx.stroke();
+                        }
+                    }
+                    ctx.restore();
+                }
+            };
+
+            // =========================================================================
+            // モード3：呼吸のゆらぎ（4秒吸って6秒吐く）
+            // =========================================================================
+            const breathMode = {
+                particles: [],
+                phaseTime: 0,
+
+                init() {
+                    this.particles = [];
+                    const count = 42;
+                    for (let i = 0; i < count; i++) {
+                        this.particles.push({
+                            x: Math.random() * state.width,
+                            y: Math.random() * state.height,
+                            vx: (Math.random() - 0.5) * 0.4,
+                            vy: (Math.random() - 0.5) * 0.4,
+                            size: 1.5 + Math.random() * 2.5,
+                            hue: 165 + Math.random() * 55,
+                            phase: Math.random() * Math.PI * 2
+                        });
+                    }
+                },
+
+                onDown() {},
+                onMove() {},
+                onUp() {},
+
+                update(dt) {
+                    // 10秒周期（4秒吸気、6秒呼気）
+                    this.phaseTime = (this.phaseTime + dt) % 10;
+
+                    for (let i = 0; i < this.particles.length; i++) {
+                        const p = this.particles[i];
+                        if (state.pointer.down) {
+                            const dx = state.pointer.x - p.x;
+                            const dy = state.pointer.y - p.y;
+                            p.vx += dx * 0.00055 * (dt * 60);
+                            p.vy += dy * 0.00055 * (dt * 60);
+                        } else {
+                            p.vx += (Math.sin(state.elapsed * 0.6 + p.phase) * 0.015 + state.tiltX * 0.09) * (dt * 60);
+                            p.vy += (Math.cos(state.elapsed * 0.5 + p.phase) * 0.015 + state.tiltY * 0.09) * (dt * 60);
+                        }
+
+                        p.vx *= 0.96;
+                        p.vy *= 0.96;
+                        p.x += p.vx * (dt * 60);
+                        p.y += p.vy * (dt * 60);
+
+                        // 画面端で反対側から穏やかにループ
+                        if (p.x < -10) p.x = state.width + 10;
+                        if (p.x > state.width + 10) p.x = -10;
+                        if (p.y < -10) p.y = state.height + 10;
+                        if (p.y > state.height + 10) p.y = -10;
+                    }
+                },
+
+                draw() {
+                    const bg = ctx.createRadialGradient(
+                        state.width * 0.5, state.height * 0.5, 20,
+                        state.width * 0.5, state.height * 0.5, Math.max(state.width, state.height) * 0.75
+                    );
+                    bg.addColorStop(0, '#0f1d27');
+                    bg.addColorStop(1, '#070b12');
+                    ctx.fillStyle = bg;
+                    ctx.fillRect(0, 0, state.width, state.height);
+
+                    // 4秒で膨らみ、6秒で縮むスムーズなイージング
+                    let breathRatio;
+                    if (this.phaseTime < 4) {
+                        const t = this.phaseTime / 4;
+                        breathRatio = 0.5 - 0.5 * Math.cos(t * Math.PI);
+                    } else {
+                        const t = (this.phaseTime - 4) / 6;
+                        breathRatio = 0.5 + 0.5 * Math.cos(t * Math.PI);
+                    }
+
+                    const cx = state.width * 0.5 + state.tiltX * 26;
+                    const cy = state.height * 0.5 + state.tiltY * 26;
+                    const baseR = Math.min(state.width, state.height) * (0.14 + breathRatio * 0.19);
+
+                    // 重なり合う柔らかな光の層
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    for (let layer = 0; layer < 3; layer++) {
+                        const r = baseR * (1 + layer * 0.24);
+                        const ox = cx + Math.sin(state.elapsed * 0.7 + layer * 2) * 8;
+                        const oy = cy + Math.cos(state.elapsed * 0.6 + layer * 2) * 8;
+                        const orbGrad = ctx.createRadialGradient(ox, oy, r * 0.1, ox, oy, r);
+                        const hue = 175 + layer * 18 + breathRatio * 20;
+                        orbGrad.addColorStop(0, `hsla(${hue}, 75%, 72%, ${0.22 - layer * 0.05})`);
+                        orbGrad.addColorStop(1, `hsla(${hue}, 75%, 55%, 0)`);
+
+                        ctx.beginPath();
+                        ctx.arc(ox, oy, r, 0, Math.PI * 2);
+                        ctx.fillStyle = orbGrad;
+                        ctx.fill();
+                    }
+
+                    // 漂う光の粒
+                    for (let i = 0; i < this.particles.length; i++) {
+                        const p = this.particles[i];
+                        const twinkle = 0.4 + 0.45 * Math.sin(state.elapsed * 2 + p.phase);
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                        ctx.fillStyle = `hsla(${p.hue}, 85%, 78%, ${twinkle})`;
+                        ctx.fill();
+                    }
+                    ctx.restore();
+                }
+            };
+
+            // =========================================================================
+            // モード4：溶ける砂紋（枯山水）
+            // =========================================================================
+            const sandMode = {
+                strokes: [],
+                currentStroke: null,
+
+                init() {
+                    this.strokes = [];
+                    this.currentStroke = null;
+                },
+
+                onDown(x, y) {
+                    this.currentStroke = {
+                        points: [{ x, y, life: 1.0 }]
+                    };
+                    this.strokes.push(this.currentStroke);
+                    if (this.strokes.length > 24) this.strokes.shift();
+                },
+
+                onMove(x, y) {
+                    if (!state.pointer.down || !this.currentStroke) return;
+                    const pts = this.currentStroke.points;
+                    const last = pts[pts.length - 1];
+                    if (Math.hypot(x - last.x, y - last.y) > 7) {
+                        pts.push({ x, y, life: 1.0 });
+                    }
+                },
+
+                onUp() {
+                    this.currentStroke = null;
+                },
+
+                update(dt) {
+                    for (let s = this.strokes.length - 1; s >= 0; s--) {
+                        const stroke = this.strokes[s];
+                        const pts = stroke.points;
+                        let allDead = true;
+
+                        for (let i = 0; i < pts.length; i++) {
+                            pts[i].life -= 0.11 * dt;
+                            // 傾き連動で砂がゆっくり流れる
+                            pts[i].x += state.tiltX * 0.55 * (dt * 60);
+                            pts[i].y += state.tiltY * 0.55 * (dt * 60);
+                            if (pts[i].life > 0) allDead = false;
+                        }
+
+                        if (allDead) {
+                            this.strokes.splice(s, 1);
+                        }
+                    }
+                },
+
+                draw() {
+                    // 落ち着いた夜砂のトーン
+                    ctx.fillStyle = '#14171f';
+                    ctx.fillRect(0, 0, state.width, state.height);
+
+                    // 背景の穏やかな横筋（枯山水の地模様）
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.025)';
+                    ctx.lineWidth = 1;
+                    for (let y = 16; y < state.height; y += 22) {
+                        ctx.beginPath();
+                        ctx.moveTo(0, y);
+                        ctx.lineTo(state.width, y);
+                        ctx.stroke();
+                    }
+
+                    // 描かれた砂紋（溝の影と山のハイライトを3本線熊手風に描画）
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+                    const offsets = [-12, 0, 12];
+
+                    for (let s = 0; s < this.strokes.length; s++) {
+                        const pts = this.strokes[s].points;
+                        if (pts.length < 2) continue;
+
+                        for (let o = 0; o < offsets.length; o++) {
+                            const off = offsets[o];
+                            for (let i = 1; i < pts.length; i++) {
+                                const p0 = pts[i - 1];
+                                const p1 = pts[i];
+                                const alpha = Math.max(0, Math.min(p0.life, p1.life));
+                                if (alpha <= 0.01) continue;
+
+                                // 暗い溝
+                                ctx.beginPath();
+                                ctx.moveTo(p0.x + off, p0.y + off * 0.35 + 2);
+                                ctx.lineTo(p1.x + off, p1.y + off * 0.35 + 2);
+                                ctx.strokeStyle = `rgba(5, 7, 11, ${alpha * 0.85})`;
+                                ctx.lineWidth = 6.5;
+                                ctx.stroke();
+
+                                // 明るい砂の縁
+                                ctx.beginPath();
+                                ctx.moveTo(p0.x + off, p0.y + off * 0.35 - 1.5);
+                                ctx.lineTo(p1.x + off, p1.y + off * 0.35 - 1.5);
+                                ctx.strokeStyle = `rgba(203, 213, 225, ${alpha * 0.28})`;
+                                ctx.lineWidth = 2.5;
+                                ctx.stroke();
+                            }
+                        }
+                    }
+                }
+            };
+
+            const modes = {
+                spinner: spinnerMode,
+                ripple: rippleMode,
+                breath: breathMode,
+                sand: sandMode
+            };
+
+            // =========================================================================
+            // リサイズ・イベントバインディング
+            // =========================================================================
+            function resizeCanvas() {
+                state.width = window.innerWidth;
+                state.height = window.innerHeight;
+                state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+                canvas.width = Math.floor(state.width * state.dpr);
+                canvas.height = Math.floor(state.height * state.dpr);
+                ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+            }
+
+            window.addEventListener('resize', resizeCanvas);
+
+            function getPoint(e) {
+                if (e.touches && e.touches.length > 0) {
+                    return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                }
+                return { x: e.clientX, y: e.clientY };
+            }
+
+            function handleDown(e) {
+                if (e.target !== canvas) return;
+                if (e.cancelable) e.preventDefault();
+                const pt = getPoint(e);
+                state.pointer.down = true;
+                state.pointer.x = pt.x;
+                state.pointer.y = pt.y;
+                state.pointer.prevX = pt.x;
+                state.pointer.prevY = pt.y;
+                state.pointer.startTime = performance.now();
+                modes[state.mode].onDown(pt.x, pt.y);
+            }
+
+            function handleMove(e) {
+                if (!state.pointer.down) return;
+                if (e.cancelable) e.preventDefault();
+                const pt = getPoint(e);
+                modes[state.mode].onMove(pt.x, pt.y);
+                state.pointer.prevX = state.pointer.x;
+                state.pointer.prevY = state.pointer.y;
+                state.pointer.x = pt.x;
+                state.pointer.y = pt.y;
+            }
+
+            function handleUp() {
+                if (!state.pointer.down) return;
+                state.pointer.down = false;
+                modes[state.mode].onUp();
+            }
+
+            canvas.addEventListener('mousedown', handleDown);
+            window.addEventListener('mousemove', handleMove);
+            window.addEventListener('mouseup', handleUp);
+
+            canvas.addEventListener('touchstart', handleDown, { passive: false });
+            window.addEventListener('touchmove', handleMove, { passive: false });
+            window.addEventListener('touchend', handleUp);
+            window.addEventListener('touchcancel', handleUp);
+
+            // モード切替
+            function switchMode(newMode) {
+                if (!modes[newMode]) return;
+                state.mode = newMode;
+                modes[newMode].init();
+                modeLabel.textContent = modeMeta[newMode].label;
+                modeHint.textContent = modeMeta[newMode].hint;
+
+                modeBtns.forEach((btn) => {
+                    btn.classList.toggle('active', btn.dataset.mode === newMode);
+                });
+                wakeUI();
+                gentleVibrate(8, 50);
+            }
+
+            modeBtns.forEach((btn) => {
+                btn.addEventListener('click', () => switchMode(btn.dataset.mode));
+            });
+
+            // 傾きトグル
+            btnTilt.addEventListener('click', toggleTilt);
+
+            // サウンドトグル
+            btnSound.addEventListener('click', () => {
+                wakeUI();
+                state.soundEnabled = !state.soundEnabled;
+                if (state.soundEnabled) {
+                    sound.init();
+                    btnSound.classList.add('active');
+                    iconSoundOff.classList.add('hidden');
+                    iconSoundOn.classList.remove('hidden');
+                    showToast('サウンド：ON');
+                    sound.playDrop(0.5);
+                } else {
+                    btnSound.classList.remove('active');
+                    iconSoundOff.classList.remove('hidden');
+                    iconSoundOn.classList.add('hidden');
+                    sound.updateSpinHum(0);
+                    showToast('サウンド：OFF');
+                }
+            });
+
+            // =========================================================================
+            // メインアニメーションループ
+            // =========================================================================
+            function animate(now) {
+                const dt = Math.min(0.05, Math.max(0.001, (now - state.lastTime) / 1000));
+                state.lastTime = now;
+                state.elapsed += dt;
+
+                // 傾き値を滑らかに補間
+                state.tiltX += (state.targetTiltX - state.tiltX) * 0.1;
+                state.tiltY += (state.targetTiltY - state.tiltY) * 0.1;
+
+                const activeMode = modes[state.mode];
+                activeMode.update(dt);
+                activeMode.draw();
+
+                requestAnimationFrame(animate);
+            }
+
+            // 確実に起動させる初期化処理
+            let started = false;
+            function startApp() {
+                if (started) return;
+                started = true;
+                resizeCanvas();
+                switchMode('spinner');
+                state.lastTime = performance.now();
+                requestAnimationFrame(animate);
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', startApp);
+            } else {
+                startApp();
+            }
+        })();
+    </script>
+    <script src="../back-to-home.js" data-style="floating"></script>
+</body>
+</html>
