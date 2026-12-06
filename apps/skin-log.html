@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>肌ログ・マイスキン分析</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans JP"', '"Inter"', 'sans-serif'],
+                    },
+                    colors: {
+                        cream: '#FAF9F6',
+                        card: '#FFFFFF',
+                        sage: {
+                            50: '#F2F7F7',
+                            100: '#E0ECEC',
+                            200: '#C2D9D9',
+                            500: '#4A7C7E',
+                            600: '#3B6567',
+                            700: '#2E4F51',
+                        },
+                        terracotta: {
+                            50: '#FDF5F2',
+                            100: '#FAE6DF',
+                            500: '#D47255',
+                            600: '#B85B40',
+                        },
+                        ink: {
+                            primary: '#2C3333',
+                            secondary: '#626D6D',
+                            muted: '#949E9E',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #FAF9F6;
+            color: #2C3333;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Custom scrollbar for smooth feel */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #D5DDDD;
+            border-radius: 9999px;
+        }
+        .tab-active {
+            background-color: #4A7C7E;
+            color: #FFFFFF;
+            box-shadow: 0 2px 8px rgba(74, 124, 126, 0.25);
+        }
+        .pill-selected {
+            background-color: #4A7C7E;
+            color: #FFFFFF;
+            border-color: #4A7C7E;
+        }
+        .pill-selected-alert {
+            background-color: #D47255;
+            color: #FFFFFF;
+            border-color: #D47255;
+        }
+        .fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-sage-100 selection:text-sage-700">
+
+    <!-- Toast Notification (Replaces alert) -->
+    <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2">
+        <div class="bg-ink-primary text-white text-sm font-medium px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-sage-200"></i>
+            <span id="toast-message">保存しました</span>
+        </div>
+    </div>
+
+    <!-- Custom Confirm Modal (Replaces confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-sage-100 fade-in">
+            <h3 id="confirm-title" class="text-base font-bold text-ink-primary mb-2">確認</h3>
+            <p id="confirm-desc" class="text-sm text-ink-secondary mb-6 leading-relaxed">実行してもよろしいですか？</p>
+            <div class="flex gap-3 justify-end">
+                <button id="confirm-cancel" class="px-4 py-2 text-sm font-medium text-ink-secondary bg-gray-100 hover:bg-gray-200 rounded-xl transition">キャンセル</button>
+                <button id="confirm-ok" class="px-4 py-2 text-sm font-medium text-white bg-terracotta-500 hover:bg-terracotta-600 rounded-xl transition">削除する</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="sticky top-0 z-30 bg-cream/90 backdrop-blur-md border-b border-sage-100">
+        <div class="max-w-2xl mx-auto px-4 py-3.5 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-sage-500 text-white flex items-center justify-center shadow-xs">
+                    <i data-lucide="sparkles" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-base font-bold tracking-tight text-ink-primary leading-tight">肌ログ・マイスキン分析</h1>
+                    <p class="text-[11px] text-ink-secondary">パーソナル肌記録 & 傾向ダッシュボード</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <span id="total-count-badge" class="text-xs font-semibold bg-sage-100 text-sage-700 px-2.5 py-1 rounded-full">
+                    記録 0件
+                </span>
+            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="max-w-2xl mx-auto px-4 pb-3">
+            <nav class="grid grid-cols-3 gap-1.5 bg-sage-50 p-1 rounded-2xl border border-sage-100" role="tablist">
+                <button onclick="switchTab('record')" id="tab-record" class="tab-btn tab-active flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all">
+                    <i data-lucide="pen-line" class="w-4 h-4"></i>
+                    <span>記録する</span>
+                </button>
+                <button onclick="switchTab('analysis')" id="tab-analysis" class="tab-btn text-ink-secondary hover:text-ink-primary flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all">
+                    <i data-lucide="pie-chart" class="w-4 h-4"></i>
+                    <span>分析・分類</span>
+                </button>
+                <button onclick="switchTab('history')" id="tab-history" class="tab-btn text-ink-secondary hover:text-ink-primary flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all">
+                    <i data-lucide="history" class="w-4 h-4"></i>
+                    <span>履歴一覧</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-2xl w-full mx-auto px-4 py-5 pb-20">
+
+        <!-- ==================== TAB 1: 記録する (RECORD) ==================== -->
+        <section id="view-record" class="space-y-5 fade-in">
+            <form id="skin-log-form" class="space-y-5">
+                
+                <!-- Date & Overall Score Card -->
+                <div class="bg-card rounded-2xl p-5 shadow-xs border border-sage-100 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <label for="log-date" class="block text-xs font-bold text-ink-secondary uppercase tracking-wider mb-1">記録日</label>
+                            <input type="date" id="log-date" required class="bg-cream border border-sage-200 rounded-xl px-3.5 py-2 text-sm font-medium text-ink-primary focus:outline-hidden focus:ring-2 focus:ring-sage-500">
+                        </div>
+                        <div class="flex-1 sm:text-right">
+                            <span class="block text-xs font-bold text-ink-secondary uppercase tracking-wider mb-1.5">今日の肌コンディション (1〜5)</span>
+                            <div id="score-selector" class="inline-flex items-center gap-1.5 bg-cream p-1.5 rounded-xl border border-sage-100">
+                                <!-- Generated by JS -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Skin Condition Classification Tags -->
+                <div class="bg-card rounded-2xl p-5 shadow-xs border border-sage-100 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <label class="text-sm font-bold text-ink-primary flex items-center gap-1.5">
+                            <i data-lucide="tag" class="w-4 h-4 text-sage-500"></i>
+                            肌の分類・状態（複数選択可）
+                        </label>
+                        <span class="text-[11px] text-ink-muted">分析に使用されます</span>
+                    </div>
+                    <div id="condition-pills" class="flex flex-wrap gap-2">
+                        <!-- Generated by JS -->
+                    </div>
+                </div>
+
+                <!-- Affected Areas -->
+                <div class="bg-card rounded-2xl p-5 shadow-xs border border-sage-100 space-y-3">
+                    <label class="text-sm font-bold text-ink-primary flex items-center gap-1.5">
+                        <i data-lucide="scan-face" class="w-4 h-4 text-sage-500"></i>
+                        気になる部位（複数選択可）
+                    </label>
+                    <div id="area-pills" class="flex flex-wrap gap-2">
+                        <!-- Generated by JS -->
+                    </div>
+                </div>
+
+                <!-- Skincare & Medication Used -->
+                <div class="bg-card rounded-2xl p-5 shadow-xs border border-sage-100 space-y-3">
+                    <label for="log-skincare" class="text-sm font-bold text-ink-primary flex items-center gap-1.5">
+                        <i data-lucide="droplets" class="w-4 h-4 text-sage-500"></i>
+                        使ったスキンケア・薬
+                    </label>
+                    <div class="flex flex-wrap gap-1.5 mb-2" id="quick-skincare-tags">
+                        <!-- Quick insert buttons -->
+                    </div>
+                    <input type="text" id="log-skincare" placeholder="例：敏感肌用化粧水、ワセリン、皮膚科の塗り薬..." class="w-full bg-cream border border-sage-200 rounded-xl px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-hidden focus:ring-2 focus:ring-sage-500">
+                </div>
+
+                <!-- Lifestyle Factors -->
+                <div class="bg-card rounded-2xl p-5 shadow-xs border border-sage-100 space-y-4">
+                    <label class="text-sm font-bold text-ink-primary flex items-center gap-1.5">
+                        <i data-lucide="sun-moon" class="w-4 h-4 text-sage-500"></i>
+                        生活・環境要因
+                    </label>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <div class="flex justify-between text-xs font-medium text-ink-secondary mb-1">
+                                <span>睡眠時間</span>
+                                <span id="sleep-val-display" class="font-bold text-sage-600">6.5 時間</span>
+                            </div>
+                            <input type="range" id="log-sleep" min="3" max="11" step="0.5" value="6.5" class="w-full accent-sage-500 cursor-pointer">
+                            <div class="flex justify-between text-[10px] text-ink-muted mt-0.5">
+                                <span>3h</span>
+                                <span>6h</span>
+                                <span>9h</span>
+                                <span>11h</span>
+                            </div>
+                        </div>
+
+                        <div>
+                            <span class="block text-xs font-medium text-ink-secondary mb-1.5">当てはまる要因</span>
+                            <div id="lifestyle-pills" class="flex flex-wrap gap-1.5">
+                                <!-- Generated by JS -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Free Memo -->
+                <div class="bg-card rounded-2xl p-5 shadow-xs border border-sage-100 space-y-2.5">
+                    <label for="log-memo" class="text-sm font-bold text-ink-primary flex items-center gap-1.5">
+                        <i data-lucide="message-square-text" class="w-4 h-4 text-sage-500"></i>
+                        メモ・AIに相談したいこと
+                    </label>
+                    <textarea id="log-memo" rows="3" placeholder="例：夕方から頬が少しヒリヒリする。新しい美容液を使い始めた影響か様子を見たい。" class="w-full bg-cream border border-sage-200 rounded-xl px-3.5 py-2.5 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-hidden focus:ring-2 focus:ring-sage-500 resize-none"></textarea>
+                </div>
+
+                <!-- Submit Button -->
+                <button type="submit" class="w-full bg-sage-500 hover:bg-sage-600 active:scale-[0.99] text-white font-bold py-3.5 px-6 rounded-2xl shadow-md shadow-sage-500/20 transition flex items-center justify-center gap-2 text-sm sm:text-base">
+                    <i data-lucide="check" class="w-5 h-5"></i>
+                    <span>今日の肌ログを保存する</span>
+                </button>
+            </form>
+        </section>
+
+        <!-- ==================== TAB 2: 分析・分類 (ANALYSIS) ==================== -->
+        <section id="view-analysis" class="hidden space-y-5 fade-in">
+            
+            <!-- Primary Skin Type Classification Card -->
+            <div class="bg-gradient-to-br from-sage-600 to-sage-700 text-white rounded-2xl p-5 sm:p-6 shadow-md relative overflow-hidden">
+                <div class="relative z-10">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-[11px] font-semibold uppercase tracking-wider bg-white/15 px-2.5 py-1 rounded-full">
+                            蓄積データからの肌傾向分類
+                        </span>
+                        <span id="analysis-period-label" class="text-xs text-sage-100">全記録ベース</span>
+                    </div>
+                    <h2 id="dominant-skin-type" class="text-xl sm:text-2xl font-bold mt-2 mb-1.5">
+                        乾燥・ゆらぎ敏感タイプ
+                    </h2>
+                    <p id="dominant-skin-desc" class="text-xs sm:text-sm text-sage-100 leading-relaxed">
+                        記録データから「乾燥」と「赤み・炎症」の出現頻度が高い傾向にあります。バリア機能の保湿ケアと刺激回避が優先ポイントです。
+                    </p>
+                    <div class="mt-4 pt-4 border-t border-white/15 grid grid-cols-3 gap-2 text-center">
+                        <div>
+                            <div class="text-[11px] text-sage-200">平均肌スコア</div>
+                            <div id="stat-avg-score" class="text-lg sm:text-xl font-bold mt-0.5">3.4 <span class="text-xs font-normal">/ 5</span></div>
+                        </div>
+                        <div>
+                            <div class="text-[11px] text-sage-200">頻出部位</div>
+                            <div id="stat-top-area" class="text-sm sm:text-base font-bold mt-1">頬・顎周り</div>
+                        </div>
+                        <div>
+                            <div class="text-[11px] text-sage-200">平均睡眠</div>
+                            <div id="stat-avg-sleep" class="text-lg sm:text-xl font-bold mt-0.5">6.2 <span class="text-xs font-normal">h</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Skin Condition Breakdown (Bar Chart) -->
+            <div class="bg-card rounded-2xl p-5 shadow-xs border border-sage-100 space-y-4">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-ink-primary flex items-center gap-1.5">
+                        <i data-lucide="bar-chart-3" class="w-4 h-4 text-sage-500"></i>
+                        肌トラブル・状態の出現割合
+                    </h3>
+                    <span class="text-xs text-ink-muted">出現回数 / 記録日数</span>
+                </div>
+                <div id="condition-breakdown-list" class="space-y-3">
+                    <!-- Generated by JS -->
+                </div>
+            </div>
+
+            <!-- Score Trend Line Chart (SVG) -->
+            <div class="bg-card rounded-2xl p-5 shadow-xs border border-sage-100 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-ink-primary flex items-center gap-1.5">
+                        <i data-lucide="trending-up" class="w-4 h-4 text-sage-500"></i>
+                        肌コンディション推移（直近10件）
+                    </h3>
+                    <span class="text-xs text-ink-muted">1:不調 〜 5:好調</span>
+                </div>
+                <div id="trend-chart-container" class="w-full overflow-hidden pt-2">
+                    <!-- Responsive SVG generated by JS -->
+                </div>
+            </div>
+
+            <!-- Lifestyle & Factor Correlations -->
+            <div class="bg-card rounded-2xl p-5 shadow-xs border border-sage-100 space-y-4">
+                <h3 class="text-sm font-bold text-ink-primary flex items-center gap-1.5">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-sage-500"></i>
+                    生活要因との相関インサイト
+                </h3>
+                <div id="correlation-insights" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- Generated by JS -->
+                </div>
+            </div>
+
+        </section>
+
+        <!-- ==================== TAB 3: 履歴一覧 (HISTORY) ==================== -->
+        <section id="view-history" class="hidden space-y-4 fade-in">
+            
+            <!-- Action Bar: Copy Summary for AI & Sample Reset -->
+            <div class="bg-sage-50 rounded-2xl p-4 border border-sage-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-sm font-bold text-sage-700">Gemini相談用まとめコピー</h3>
+                    <p class="text-xs text-ink-secondary mt-0.5">直近の記録と分類傾向を整形してクリップボードにコピーします</p>
+                </div>
+                <button onclick="copySummaryForAI()" class="bg-sage-500 hover:bg-sage-600 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 shrink-0">
+                    <i data-lucide="copy" class="w-4 h-4"></i>
+                    <span>直近の記録をAI相談用にコピー</span>
+                </button>
+            </div>
+
+            <!-- Filter Pills -->
+            <div class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                <span class="text-xs font-bold text-ink-secondary shrink-0">絞り込み:</span>
+                <div id="history-filter-pills" class="flex items-center gap-1.5">
+                    <!-- Generated by JS -->
+                </div>
+            </div>
+
+            <!-- Timeline List -->
+            <div id="history-list" class="space-y-3">
+                <!-- Generated by JS -->
+            </div>
+
+            <!-- Data Management Footer -->
+            <div class="pt-6 border-t border-sage-100 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+                <span>※データはお使いのブラウザ内に自動保存されます</span>
+                <div class="flex gap-3">
+                    <button onclick="restoreSampleData()" class="underline hover:text-sage-600">サンプルデータを再読込</button>
+                    <button onclick="confirmClearAll()" class="underline hover:text-terracotta-500">全データを削除</button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // ==================== DATA & CONSTANTS ====================
+        const STORAGE_KEY = 'personal_skin_log_v1';
+
+        const CONDITIONS = [
+            { id: 'dry', label: '乾燥', icon: '💧', isAlert: false, typeTitle: '乾燥インナードライ型', advice: '水分保持力が低下しやすい傾向です。セラミドやヒアルロン酸などの高保湿ケアと、洗いすぎ防止を意識すると安定しやすくなります。' },
+            { id: 'redness', label: '赤み・炎症', icon: '🌡️', isAlert: true, typeTitle: 'ゆらぎ・赤み敏感型', advice: '外部刺激や摩擦、バリア機能の低下で赤みが出やすい傾向です。攻めのケア（ピーリングや高濃度成分）は控え、鎮静・低刺激保湿を優先するのがおすすめです。' },
+            { id: 'acne', label: 'ニキビ・吹き出物', icon: '🔴', isAlert: true, typeTitle: '毛穴詰まり・アクネ傾向型', advice: '皮脂バランスやターンオーバーの乱れによる吹き出物が見られます。ノンコメドジェニック処方の活用や、睡眠・食生活の記録と照らし合わせて原因を探りましょう。' },
+            { id: 'itchy', label: 'かゆみ・ヒリつき', icon: '⚡', isAlert: true, typeTitle: 'バリア低下・過敏反応型', advice: 'バリア機能が一時的に弱まり、かゆみや刺激を感じやすい状態です。新しい化粧品の使用は控え、シンプルケア（または皮膚科での相談）が安心です。' },
+            { id: 'oily', label: 'テカリ・皮脂', icon: '✨', isAlert: false, typeTitle: '皮脂バランス・混合肌型', advice: 'Tゾーンや頬に皮脂が出やすい傾向です。油分を減らしすぎるとかえって乾燥して皮脂が増えるため、水分補給をしっかり行うのがポイントです。' },
+            { id: 'sensitive', label: 'ゆらぎ・敏感', icon: '🌿', isAlert: false, typeTitle: '季節・環境ゆらぎ型', advice: '体調や気候の変化に影響を受けやすい状態です。いつものスキンケアが染みる日は無理をせず、ワセリン等で保護する引き算ケアが有効です。' },
+            { id: 'good', label: '好調・安定', icon: '☀️', isAlert: false, typeTitle: 'バランス安定・健やか型', advice: '肌のバリア機能が整い、安定した状態が保てています！好調な日のスキンケアや睡眠時間を「自分の基準」としてメモしておくと役立ちます。' }
+        ];
+
+        const AREAS = ['頬', '顎・口周り', '額・Tゾーン', '目元', 'フェイスライン', '顔全体'];
+        
+        const LIFESTYLE_FACTORS = ['寝不足', 'ストレス多め', '外食・甘いもの', '空気乾燥・花粉', '生理前・体調変化', '運動・入浴'];
+
+        const QUICK_SKINCARE = ['敏感肌用化粧水', '保湿乳液・クリーム', 'ワセリン', '皮膚科の処方薬', 'シートマスク', '日焼け止めのみ'];
+
+        const SCORE_EMOJIS = [
+            { val: 1, label: 'かなり不調', face: '😣' },
+            { val: 2, label: 'やや不調', face: '😕' },
+            { val: 3, label: 'ふつう', face: '😐' },
+            { val: 4, label: 'まずまず', face: '🙂' },
+            { val: 5, label: '絶好調', face: '😊' }
+        ];
+
+        // Generate 5 realistic sample records relative to today
+        function getInitialSampleLogs() {
+            const today = new Date();
+            const formatOffsetDate = (daysAgo) => {
+                const d = new Date(today);
+                d.setDate(d.getDate() - daysAgo);
+                return d.toISOString().split('T')[0];
+            };
+
+            return [
+                {
+                    id: 'sample-1',
+                    date: formatOffsetDate(4),
+                    score: 2,
+                    conditions: ['dry', 'redness', 'itchy'],
+                    areas: ['頬', '目元'],
+                    skincare: '敏感肌用化粧水、ワセリン',
+                    sleep: 5.0,
+                    lifestyle: ['寝不足', '空気乾燥・花粉'],
+                    memo: '夜更かしした翌朝、頬が赤くなって少しヒリヒリする。保湿重視でワセリンのみにした。'
+                },
+                {
+                    id: 'sample-2',
+                    date: formatOffsetDate(3),
+                    score: 3,
+                    conditions: ['dry', 'sensitive'],
+                    areas: ['頬', '顎・口周り'],
+                    skincare: '敏感肌用化粧水、保湿乳液・クリーム',
+                    sleep: 6.5,
+                    lifestyle: ['空気乾燥・花粉'],
+                    memo: '昨日の赤みは少し落ち着いたが、まだ口周りの乾燥と粉吹きが気になる。'
+                },
+                {
+                    id: 'sample-3',
+                    date: formatOffsetDate(2),
+                    score: 3,
+                    conditions: ['acne', 'oily'],
+                    areas: ['顎・口周り', '額・Tゾーン'],
+                    skincare: '敏感肌用化粧水、皮膚科の処方薬',
+                    sleep: 5.5,
+                    lifestyle: ['外食・甘いもの', 'ストレス多め'],
+                    memo: '外食が続いたせいか顎に小さな吹き出物が1つできた。処方薬をポイント塗布。'
+                },
+                {
+                    id: 'sample-4',
+                    date: formatOffsetDate(1),
+                    score: 4,
+                    conditions: ['dry'],
+                    areas: ['頬'],
+                    skincare: '敏感肌用化粧水、保湿乳液・クリーム',
+                    sleep: 7.5,
+                    lifestyle: ['運動・入浴'],
+                    memo: '湯船にゆっくり浸かって7時間半寝たら、全体のくすみが抜けて赤みも引いた！'
+                },
+                {
+                    id: 'sample-5',
+                    date: formatOffsetDate(0),
+                    score: 4,
+                    conditions: ['good', 'dry'],
+                    areas: ['頬'],
+                    skincare: '敏感肌用化粧水、保湿乳液・クリーム',
+                    sleep: 7.0,
+                    lifestyle: ['空気乾燥・花粉'],
+                    memo: '朝晩の保湿を丁寧にしていたらかなり安定してきた。頬の乾燥だけ継続ケア。'
+                }
+            ];
+        }
+
+        // State
+        let logs = [];
+        let selectedScore = 3;
+        let selectedConditions = new Set(['dry']);
+        let selectedAreas = new Set(['頬']);
+        let selectedLifestyle = new Set();
+        let historyFilter = 'all';
+
+        // ==================== INITIALIZATION ====================
+        document.addEventListener('DOMContentLoaded', () => {
+            loadLogs();
+            initFormUI();
+            renderAll();
+            lucide.createIcons();
+        });
+
+        function loadLogs() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    logs = JSON.parse(raw);
+                } else {
+                    logs = getInitialSampleLogs();
+                    saveLogs();
+                }
+            } catch (e) {
+                console.error('Failed to load logs:', e);
+                logs = getInitialSampleLogs();
+            }
+        }
+
+        function saveLogs() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(logs));
+            } catch (e) {
+                console.error('Failed to save logs:', e);
+            }
+            updateHeaderBadge();
+        }
+
+        function updateHeaderBadge() {
+            const badge = document.getElementById('total-count-badge');
+            if (badge) {
+                badge.textContent = `記録 ${logs.length}件`;
+            }
+        }
+
+        // ==================== FORM UI SETUP ====================
+        function initFormUI() {
+            // Set default date to today
+            const dateInput = document.getElementById('log-date');
+            dateInput.value = new Date().toISOString().split('T')[0];
+
+            // Score selector
+            const scoreContainer = document.getElementById('score-selector');
+            scoreContainer.innerHTML = SCORE_EMOJIS.map(item => `
+                <button type="button" onclick="selectScore(${item.val})" id="score-btn-${item.val}"
+                    class="w-9 h-9 sm:w-10 sm:h-10 rounded-lg flex flex-col items-center justify-center transition text-base ${item.val === selectedScore ? 'bg-sage-500 text-white shadow-xs scale-105' : 'hover:bg-sage-100 text-ink-secondary'}"
+                    title="${item.label}">
+                    <span>${item.face}</span>
+                </button>
+            `).join('');
+
+            // Condition pills
+            const condContainer = document.getElementById('condition-pills');
+            condContainer.innerHTML = CONDITIONS.map(c => {
+                const isSelected = selectedConditions.has(c.id);
+                const activeClass = isSelected ? (c.isAlert ? 'pill-selected-alert' : 'pill-selected') : 'bg-cream text-ink-primary border-sage-200 hover:border-sage-400';
+                return `
+                    <button type="button" onclick="toggleCondition('${c.id}')" id="cond-pill-${c.id}"
+                        class="px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1.5 ${activeClass}">
+                        <span>${c.icon}</span>
+                        <span>${c.label}</span>
+                    </button>
+                `;
+            }).join('');
+
+            // Area pills
+            const areaContainer = document.getElementById('area-pills');
+            areaContainer.innerHTML = AREAS.map(area => {
+                const isSelected = selectedAreas.has(area);
+                return `
+                    <button type="button" onclick="toggleArea('${area}')" id="area-pill-${area}"
+                        class="px-3 py-1.5 rounded-full text-xs font-medium border transition ${isSelected ? 'pill-selected' : 'bg-cream text-ink-primary border-sage-200 hover:border-sage-400'}">
+                        ${area}
+                    </button>
+                `;
+            }).join('');
+
+            // Quick skincare tags
+            const quickSkincareContainer = document.getElementById('quick-skincare-tags');
+            quickSkincareContainer.innerHTML = QUICK_SKINCARE.map(item => `
+                <button type="button" onclick="appendSkincare('${item}')"
+                    class="text-[11px] bg-sage-50 hover:bg-sage-100 text-sage-700 border border-sage-200 px-2.5 py-1 rounded-lg transition">
+                    + ${item}
+                </button>
+            `).join('');
+
+            // Lifestyle pills
+            const lifeContainer = document.getElementById('lifestyle-pills');
+            lifeContainer.innerHTML = LIFESTYLE_FACTORS.map(factor => `
+                <button type="button" onclick="toggleLifestyle('${factor}')" id="life-pill-${factor}"
+                    class="px-2.5 py-1 rounded-lg text-xs font-medium border bg-cream text-ink-secondary border-sage-200 hover:border-sage-400 transition">
+                    ${factor}
+                </button>
+            `).join('');
+
+            // Sleep slider listener
+            const sleepSlider = document.getElementById('log-sleep');
+            const sleepDisplay = document.getElementById('sleep-val-display');
+            sleepSlider.addEventListener('input', (e) => {
+                sleepDisplay.textContent = `${parseFloat(e.target.value).toFixed(1)} 時間`;
+            });
+
+            // Form submit handler
+            document.getElementById('skin-log-form').addEventListener('submit', handleFormSubmit);
+        }
+
+        function selectScore(val) {
+            selectedScore = val;
+            SCORE_EMOJIS.forEach(item => {
+                const btn = document.getElementById(`score-btn-${item.val}`);
+                if (item.val === val) {
+                    btn.className = 'w-9 h-9 sm:w-10 sm:h-10 rounded-lg flex flex-col items-center justify-center transition text-base bg-sage-500 text-white shadow-xs scale-105';
+                } else {
+                    btn.className = 'w-9 h-9 sm:w-10 sm:h-10 rounded-lg flex flex-col items-center justify-center transition text-base hover:bg-sage-100 text-ink-secondary';
+                }
+            });
+        }
+
+        function toggleCondition(id) {
+            const cond = CONDITIONS.find(c => c.id === id);
+            const btn = document.getElementById(`cond-pill-${id}`);
+            if (selectedConditions.has(id)) {
+                selectedConditions.delete(id);
+                btn.className = 'px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1.5 bg-cream text-ink-primary border-sage-200 hover:border-sage-400';
+            } else {
+                selectedConditions.add(id);
+                const activeClass = cond && cond.isAlert ? 'pill-selected-alert' : 'pill-selected';
+                btn.className = `px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1.5 ${activeClass}`;
+            }
+        }
+
+        function toggleArea(area) {
+            const btn = document.getElementById(`area-pill-${area}`);
+            if (selectedAreas.has(area)) {
+                selectedAreas.delete(area);
+                btn.className = 'px-3 py-1.5 rounded-full text-xs font-medium border transition bg-cream text-ink-primary border-sage-200 hover:border-sage-400';
+            } else {
+                selectedAreas.add(area);
+                btn.className = 'px-3 py-1.5 rounded-full text-xs font-medium border transition pill-selected';
+            }
+        }
+
+        function toggleLifestyle(factor) {
+            const btn = document.getElementById(`life-pill-${factor}`);
+            if (selectedLifestyle.has(factor)) {
+                selectedLifestyle.delete(factor);
+                btn.className = 'px-2.5 py-1 rounded-lg text-xs font-medium border bg-cream text-ink-secondary border-sage-200 hover:border-sage-400 transition';
+            } else {
+                selectedLifestyle.add(factor);
+                btn.className = 'px-2.5 py-1 rounded-lg text-xs font-medium border pill-selected transition';
+            }
+        }
+
+        function appendSkincare(text) {
+            const input = document.getElementById('log-skincare');
+            const current = input.value.trim();
+            if (!current) {
+                input.value = text;
+            } else if (!current.includes(text)) {
+                input.value = `${current}、${text}`;
+            }
+        }
+
+        function handleFormSubmit(e) {
+            e.preventDefault();
+            const date = document.getElementById('log-date').value;
+            const skincare = document.getElementById('log-skincare').value.trim();
+            const sleep = parseFloat(document.getElementById('log-sleep').value);
+            const memo = document.getElementById('log-memo').value.trim();
+
+            if (selectedConditions.size === 0) {
+                showToast('肌の分類・状態を1つ以上選択してください');
+                return;
+            }
+
+            const newLog = {
+                id: 'log-' + Date.now(),
+                date: date,
+                score: selectedScore,
+                conditions: Array.from(selectedConditions),
+                areas: Array.from(selectedAreas),
+                skincare: skincare || '記録なし',
+                sleep: sleep,
+                lifestyle: Array.from(selectedLifestyle),
+                memo: memo
+            };
+
+            logs.unshift(newLog);
+            // Sort by date descending
+            logs.sort((a, b) => b.date.localeCompare(a.date));
+            saveLogs();
+            renderAll();
+
+            // Reset memo only for convenience
+            document.getElementById('log-memo').value = '';
+            showToast('今日の肌ログを保存しました！');
+            switchTab('analysis');
+        }
+
+        // ==================== TAB NAVIGATION ====================
+        function switchTab(tabName) {
+            ['record', 'analysis', 'history'].forEach(t => {
+                const view = document.getElementById(`view-${t}`);
+                const btn = document.getElementById(`tab-${t}`);
+                if (t === tabName) {
+                    view.classList.remove('hidden');
+                    btn.classList.add('tab-active');
+                    btn.classList.remove('text-ink-secondary', 'hover:text-ink-primary');
+                } else {
+                    view.classList.add('hidden');
+                    btn.classList.remove('tab-active');
+                    btn.classList.add('text-ink-secondary', 'hover:text-ink-primary');
+                }
+            });
+
+            if (tabName === 'analysis') {
+                renderAnalysis();
+            } else if (tabName === 'history') {
+                renderHistory();
+            }
+            lucide.createIcons();
+        }
+
+        function renderAll() {
+            updateHeaderBadge();
+            renderAnalysis();
+            renderHistory();
+            lucide.createIcons();
+        }
+
+        // ==================== ANALYSIS ENGINE & RENDERING ====================
+        function renderAnalysis() {
+            const total = logs.length;
+            if (total === 0) {
+                document.getElementById('dominant-skin-type').textContent = 'データがありません';
+                document.getElementById('dominant-skin-desc').textContent = '「記録する」タブから日々の肌状態を記録すると、ここに自動分類と傾向分析が表示されます。';
+                document.getElementById('stat-avg-score').innerHTML = '- <span class="text-xs font-normal">/ 5</span>';
+                document.getElementById('stat-top-area').textContent = '-';
+                document.getElementById('stat-avg-sleep').innerHTML = '- <span class="text-xs font-normal">h</span>';
+                document.getElementById('condition-breakdown-list').innerHTML = '<p class="text-xs text-ink-muted py-4 text-center">記録が追加されるとグラフが表示されます</p>';
+                document.getElementById('trend-chart-container').innerHTML = '';
+                document.getElementById('correlation-insights').innerHTML = '';
+                return;
+            }
+
+            // 1. Count conditions & determine dominant skin classification
+            const condCounts = {};
+            CONDITIONS.forEach(c => condCounts[c.id] = 0);
+            logs.forEach(log => {
+                log.conditions.forEach(cid => {
+                    if (condCounts[cid] !== undefined) condCounts[cid]++;
+                });
+            });
+
+            // Sort conditions by frequency (excluding 'good' if troubles exist, unless 'good' is overwhelmingly dominant)
+            const troubleSorted = CONDITIONS
+                .filter(c => c.id !== 'good')
+                .map(c => ({ ...c, count: condCounts[c.id], pct: Math.round((condCounts[c.id] / total) * 100) }))
+                .sort((a, b) => b.count - a.count);
+
+            const topTrouble = troubleSorted[0];
+            const secondTrouble = troubleSorted[1];
+            const goodCount = condCounts['good'];
+
+            let typeTitle = '';
+            let typeDesc = '';
+
+            if (goodCount / total >= 0.6 && (!topTrouble || topTrouble.count / total < 0.4)) {
+                const goodObj = CONDITIONS.find(c => c.id === 'good');
+                typeTitle = goodObj.typeTitle;
+                typeDesc = goodObj.advice;
+            } else if (topTrouble && topTrouble.count > 0) {
+                if (secondTrouble && secondTrouble.count > 0 && (secondTrouble.count / topTrouble.count) >= 0.6) {
+                    typeTitle = `${topTrouble.label} × ${secondTrouble.label} 複合タイプ`;
+                    typeDesc = `「${topTrouble.label}（${topTrouble.pct}%）」と「${secondTrouble.label}（${secondTrouble.pct}%）」が併発しやすい傾向です。${topTrouble.advice}`;
+                } else {
+                    typeTitle = topTrouble.typeTitle;
+                    typeDesc = `全${total}回の記録中、${topTrouble.count}回（${topTrouble.pct}%）で「${topTrouble.label}」が記録されています。${topTrouble.advice}`;
+                }
+            } else {
+                typeTitle = '観察・データ蓄積中タイプ';
+                typeDesc = '引き続き日々の肌状態と生活要因を記録していくことで、より精度の高い傾向分類が可能になります。';
+            }
+
+            document.getElementById('dominant-skin-type').textContent = typeTitle;
+            document.getElementById('dominant-skin-desc').textContent = typeDesc;
+            document.getElementById('analysis-period-label').textContent = `全${total}件の記録から分析`;
+
+            // 2. Summary Stats (Avg Score, Top Area, Avg Sleep)
+            const avgScore = (logs.reduce((sum, l) => sum + l.score, 0) / total).toFixed(1);
+            const avgSleep = (logs.reduce((sum, l) => sum + l.sleep, 0) / total).toFixed(1);
+
+            const areaCounts = {};
+            logs.forEach(l => l.areas.forEach(a => areaCounts[a] = (areaCounts[a] || 0) + 1));
+            const sortedAreas = Object.entries(areaCounts).sort((a, b) => b[1] - a[1]);
+            const topAreaText = sortedAreas.length > 0 ? sortedAreas.slice(0, 2).map(x => x[0]).join('・') : '記録なし';
+
+            document.getElementById('stat-avg-score').innerHTML = `${avgScore} <span class="text-xs font-normal">/ 5</span>`;
+            document.getElementById('stat-top-area').textContent = topAreaText;
+            document.getElementById('stat-avg-sleep').innerHTML = `${avgSleep} <span class="text-xs font-normal">h</span>`;
+
+            // 3. Condition Breakdown Horizontal Bars
+            const allSorted = CONDITIONS
+                .map(c => ({ ...c, count: condCounts[c.id], pct: Math.round((condCounts[c.id] / total) * 100) }))
+                .filter(c => c.count > 0)
+                .sort((a, b) => b.count - a.count);
+
+            const breakdownHTML = allSorted.map(item => {
+                const barColor = item.id === 'good' ? 'bg-emerald-500' : (item.isAlert ? 'bg-terracotta-500' : 'bg-sage-500');
+                return `
+                    <div>
+                        <div class="flex justify-between items-center text-xs mb-1">
+                            <span class="font-semibold text-ink-primary flex items-center gap-1.5">
+                                <span>${item.icon}</span>
+                                <span>${item.label}</span>
+                            </span>
+                            <span class="text-ink-secondary font-medium">${item.count}回 (${item.pct}%)</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-sage-50 rounded-full overflow-hidden">
+                            <div class="${barColor} h-full rounded-full transition-all duration-500" style="width: ${item.pct}%"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            document.getElementById('condition-breakdown-list').innerHTML = breakdownHTML;
+
+            // 4. Score Trend SVG Line Chart (Last 10 records in chronological order)
+            renderTrendSVG();
+
+            // 5. Lifestyle Correlation Insights
+            renderCorrelationInsights();
+        }
+
+        function renderTrendSVG() {
+            const container = document.getElementById('trend-chart-container');
+            const recent = [...logs].slice(0, 10).reverse(); // Oldest to newest
+
+            if (recent.length < 2) {
+                container.innerHTML = '<p class="text-xs text-ink-muted py-6 text-center">2件以上の記録が溜まると推移グラフが表示されます</p>';
+                return;
+            }
+
+            const width = 560;
+            const height = 160;
+            const padX = 32;
+            const padY = 24;
+            const chartW = width - padX * 2;
+            const chartH = height - padY * 2;
+
+            const points = recent.map((log, idx) => {
+                const x = padX + (idx / (recent.length - 1)) * chartW;
+                // Score 1..5 mapped to bottom..top
+                const y = padY + chartH - ((log.score - 1) / 4) * chartH;
+                const shortDate = log.date.slice(5).replace('-', '/');
+                return { x, y, score: log.score, date: shortDate };
+            });
+
+            const polylinePoints = points.map(p => `${p.x},${p.y}`).join(' ');
+            const areaPoints = `${points[0].x},${padY + chartH} ${polylinePoints} ${points[points.length - 1].x},${padY + chartH}`;
+
+            // Horizontal grid lines for score 1, 3, 5
+            const gridLines = [1, 3, 5].map(val => {
+                const y = padY + chartH - ((val - 1) / 4) * chartH;
+                return `
+                    <line x1="${padX}" y1="${y}" x2="${width - padX}" y2="${y}" stroke="#E0ECEC" stroke-dasharray="3,3" stroke-width="1" />
+                    <text x="${padX - 10}" y="${y + 4}" text-anchor="end" fill="#949E9E" font-size="10">${val}</text>
+                `;
+            }).join('');
+
+            const dotsAndLabels = points.map(p => `
+                <circle cx="${p.x}" cy="${p.y}" r="4.5" fill="#4A7C7E" stroke="#FFFFFF" stroke-width="2" />
+                <text x="${p.x}" y="${height - 4}" text-anchor="middle" fill="#626D6D" font-size="10">${p.date}</text>
+            `).join('');
+
+            container.innerHTML = `
+                <svg viewBox="0 0 ${width} ${height}" class="w-full h-auto overflow-visible">
+                    <defs>
+                        <linearGradient id="sageGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#4A7C7E" stop-opacity="0.25"/>
+                            <stop offset="100%" stop-color="#4A7C7E" stop-opacity="0.0"/>
+                        </linearGradient>
+                    </defs>
+                    ${gridLines}
+                    <polygon points="${areaPoints}" fill="url(#sageGrad)" />
+                    <polyline fill="none" stroke="#4A7C7E" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${polylinePoints}" />
+                    ${dotsAndLabels}
+                </svg>
+            `;
+        }
+
+        function renderCorrelationInsights() {
+            const container = document.getElementById('correlation-insights');
+            const insights = [];
+
+            // Sleep correlation (<6.5h vs >=6.5h)
+            const goodSleepLogs = logs.filter(l => l.sleep >= 6.5);
+            const shortSleepLogs = logs.filter(l => l.sleep < 6.5);
+
+            if (goodSleepLogs.length > 0 && shortSleepLogs.length > 0) {
+                const avgGood = (goodSleepLogs.reduce((s, l) => s + l.score, 0) / goodSleepLogs.length).toFixed(1);
+                const avgShort = (shortSleepLogs.reduce((s, l) => s + l.score, 0) / shortSleepLogs.length).toFixed(1);
+                const diff = (avgGood - avgShort).toFixed(1);
+                insights.push({
+                    title: '睡眠時間と肌スコアの関係',
+                    badge: diff > 0 ? `+${diff}pt 差` : '変化小',
+                    desc: `6.5時間以上寝た日の平均スコアは <strong>${avgGood}</strong>、6.5時間未満の日は <strong>${avgShort}</strong> です。`
+                });
+            } else {
+                insights.push({
+                    title: '睡眠時間と肌スコアの関係',
+                    badge: 'データ収集中',
+                    desc: '睡眠時間が異なる日の記録が増えると、睡眠不足が肌に与える影響度を自動比較します。'
+                });
+            }
+
+            // Top lifestyle trigger on low score days (score <= 3)
+            const lowScoreLogs = logs.filter(l => l.score <= 3);
+            const factorCounts = {};
+            lowScoreLogs.forEach(l => l.lifestyle.forEach(f => factorCounts[f] = (factorCounts[f] || 0) + 1));
+            const topFactor = Object.entries(factorCounts).sort((a, b) => b[1] - a[1])[0];
+
+            if (topFactor) {
+                insights.push({
+                    title: 'ゆらぎ日の共通要因',
+                    badge: `${topFactor[1]}回該当`,
+                    desc: `肌スコアが3以下の日に最も多く重なっている要因は「<strong>${topFactor[0]}</strong>」です。`
+                });
+            } else {
+                insights.push({
+                    title: 'ゆらぎ日の共通要因',
+                    badge: '安定傾向',
+                    desc: '現在大きな肌荒れ要因の偏りは見られません。引き続き生活要因をチェックしましょう。'
+                });
+            }
+
+            container.innerHTML = insights.map(ins => `
+                <div class="bg-cream rounded-xl p-3.5 border border-sage-100 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-ink-primary">${ins.title}</span>
+                        <span class="text-[10px] font-bold bg-sage-100 text-sage-700 px-2 py-0.5 rounded-full shrink-0">${ins.badge}</span>
+                    </div>
+                    <p class="text-xs text-ink-secondary leading-relaxed">${ins.desc}</p>
+                </div>
+            `).join('');
+        }
+
+        // ==================== HISTORY & AI EXPORT ====================
+        function renderHistory() {
+            // Render filter pills
+            const filterContainer = document.getElementById('history-filter-pills');
+            const filterOptions = [{ id: 'all', label: 'すべて' }, ...CONDITIONS.map(c => ({ id: c.id, label: c.label }))];
+            
+            filterContainer.innerHTML = filterOptions.map(opt => {
+                const active = historyFilter === opt.id;
+                return `
+                    <button onclick="setHistoryFilter('${opt.id}')"
+                        class="px-3 py-1 rounded-full text-xs font-semibold shrink-0 transition ${active ? 'bg-sage-500 text-white' : 'bg-white text-ink-secondary border border-sage-200 hover:border-sage-400'}">
+                        ${opt.label}
+                    </button>
+                `;
+            }).join('');
+
+            // Filter logs
+            const filtered = historyFilter === 'all' 
+                ? logs 
+                : logs.filter(l => l.conditions.includes(historyFilter));
+
+            const listContainer = document.getElementById('history-list');
+            if (filtered.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="bg-card rounded-2xl p-8 text-center border border-sage-100">
+                        <p class="text-sm text-ink-secondary">該当する記録がありません</p>
+                    </div>
+                `;
+                return;
+            }
+
+            listContainer.innerHTML = filtered.map(log => {
+                const scoreObj = SCORE_EMOJIS.find(s => s.val === log.score) || SCORE_EMOJIS[2];
+                const condTags = log.conditions.map(cid => {
+                    const c = CONDITIONS.find(item => item.id === cid);
+                    if (!c) return '';
+                    const tagStyle = c.id === 'good' 
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
+                        : (c.isAlert ? 'bg-terracotta-50 text-terracotta-600 border-terracotta-100' : 'bg-sage-50 text-sage-700 border-sage-200');
+                    return `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md border ${tagStyle}">${c.icon} ${c.label}</span>`;
+                }).join('');
+
+                return `
+                    <article class="bg-card rounded-2xl p-4 sm:p-5 shadow-xs border border-sage-100 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-2.5">
+                                <span class="text-xl" title="${scoreObj.label}">${scoreObj.face}</span>
+                                <div>
+                                    <div class="text-sm font-bold text-ink-primary">${log.date}</div>
+                                    <div class="text-[11px] text-ink-secondary">コンディション: ${log.score}/5（${scoreObj.label}） ・ 睡眠 ${log.sleep}h</div>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button onclick="copySingleLog('${log.id}')" class="p-2 text-ink-secondary hover:text-sage-600 hover:bg-sage-50 rounded-lg transition" title="この記録をコピー">
+                                    <i data-lucide="copy" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="deleteLog('${log.id}')" class="p-2 text-ink-muted hover:text-terracotta-500 hover:bg-terracotta-50 rounded-lg transition" title="削除">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap gap-1.5">
+                            ${condTags}
+                            ${log.areas.map(a => `<span class="text-[11px] bg-gray-100 text-ink-secondary px-2 py-0.5 rounded-md">📍 ${a}</span>`).join('')}
+                        </div>
+
+                        <div class="text-xs text-ink-secondary space-y-1 bg-cream p-3 rounded-xl border border-sage-100/80">
+                            <div><span class="font-semibold text-ink-primary">ケア・薬:</span> ${escapeHTML(log.skincare)}</div>
+                            ${log.lifestyle.length > 0 ? `<div><span class="font-semibold text-ink-primary">生活要因:</span> ${log.lifestyle.join('、')}</div>` : ''}
+                            ${log.memo ? `<div class="pt-1 text-ink-primary leading-relaxed"><span class="font-semibold">メモ:</span> ${escapeHTML(log.memo)}</div>` : ''}
+                        </div>
+                    </article>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function setHistoryFilter(filterId) {
+            historyFilter = filterId;
+            renderHistory();
+        }
+
+        function deleteLog(id) {
+            logs = logs.filter(l => l.id !== id);
+            saveLogs();
+            renderAll();
+            showToast('記録を削除しました');
+        }
+
+        // ==================== CLIPBOARD EXPORT FOR AI CONSULTATION ====================
+        function copySingleLog(id) {
+            const log = logs.find(l => l.id === id);
+            if (!log) return;
+
+            const condLabels = log.conditions.map(cid => CONDITIONS.find(c => c.id === cid)?.label || cid).join('・');
+            const text = [
+                `【肌ログ記録 (${log.date})】`,
+                `・コンディション: ${log.score}/5`,
+                `・状態分類: ${condLabels}`,
+                `・部位: ${log.areas.join('・') || 'なし'}`,
+                `・使ったケア・薬: ${log.skincare}`,
+                `・睡眠時間: ${log.sleep}時間 / 要因: ${log.lifestyle.join('・') || '特になし'}`,
+                `・メモ・相談したいこと: ${log.memo || '特になし'}`
+            ].join('\n');
+
+            copyToClipboard(text, '1件の記録をAI相談用にコピーしました');
+        }
+
+        function copySummaryForAI() {
+            if (logs.length === 0) {
+                showToast('コピーする記録がありません');
+                return;
+            }
+
+            const dominantType = document.getElementById('dominant-skin-type').textContent;
+            const recentLogs = logs.slice(0, 5);
+            
+            const logLines = recentLogs.map(log => {
+                const condLabels = log.conditions.map(cid => CONDITIONS.find(c => c.id === cid)?.label || cid).join('・');
+                return `■ ${log.date}（評価:${log.score}/5, 睡眠:${log.sleep}h）\n  状態: ${condLabels}（部位: ${log.areas.join('・')}）\n  ケア: ${log.skincare} / 要因: ${log.lifestyle.join('・') || 'なし'}\n  メモ: ${log.memo || 'なし'}`;
+            }).join('\n\n');
+
+            const fullText = [
+                `現在の肌トラブル傾向について相談したいです。直近の記録は以下の通りです。`,
+                ``,
+                `【現在の肌傾向分類】${dominantType}`,
+                `【直近の肌ログ（最大5件）】`,
+                logLines,
+                ``,
+                `【相談したいこと】`,
+                `この経過から考えられる原因や、日々のスキンケア・生活面で気をつけるべきポイントを整理してほしいです。`
+            ].join('\n');
+
+            copyToClipboard(fullText, 'AI相談用まとめテキストをコピーしました！');
+        }
+
+        function copyToClipboard(text, successMsg) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg);
+            } catch (err) {
+                showToast('コピーに失敗しました');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        // ==================== UTILITIES & MODALS ====================
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            toastMsg.textContent = msg;
+            toast.classList.remove('opacity-0', '-translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', '-translate-y-2');
+            }, 2500);
+        }
+
+        function confirmClearAll() {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('confirm-title').textContent = '全データの削除';
+            document.getElementById('confirm-desc').textContent = '保存されているすべての肌ログを削除します。この操作は取り消せません。';
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            document.getElementById('confirm-cancel').onclick = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            };
+
+            document.getElementById('confirm-ok').onclick = () => {
+                logs = [];
+                saveLogs();
+                renderAll();
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                showToast('すべてのデータを削除しました');
+            };
+        }
+
+        function restoreSampleData() {
+            logs = getInitialSampleLogs();
+            saveLogs();
+            renderAll();
+            showToast('サンプルデータを再読込しました');
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return str.replace(/[&<>"']/g, function(m) {
+                return {
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;',
+                    "'": '&#39;'
+                }[m];
+            });
+        }
+    </script>
+    <script src="../back-to-home.js" data-style="bar" data-theme="light"></script>
+</body>
+</html>
